@@ -56,16 +56,28 @@ def api_health() -> dict[str, Any]:
     return {"status": "ok", "version": __version__}
 
 
-def api_ask(question: str, limit: int = 12) -> dict[str, Any]:
+def api_ask(question: str, limit: int = 12, cwd: str | None = None) -> dict[str, Any]:
     """Run one ask query against the runtime agent and return result dict."""
+    from lerim.config.project_scope import resolve_data_dirs
+
     config = get_config()
-    memory_root = str(config.memory_dir)
+    # Resolve memory_dir based on client's CWD if provided
+    if cwd:
+        scope_resolved = resolve_data_dirs(
+            scope=config.memory_scope,
+            project_dir_name=config.memory_project_dir_name,
+            global_data_dir=config.global_data_dir or config.data_dir,
+            repo_path=Path(cwd),
+        )
+        memory_root = str(scope_resolved.ordered_data_dirs[0] / "memory")
+    else:
+        memory_root = str(config.memory_dir)
     hits: list[dict[str, Any]] = []
     context_docs: list[dict[str, Any]] = []
     prompt = build_ask_prompt(question, hits, context_docs, memory_root=memory_root)
     agent = LerimAgent()
     response, session_id, cost_usd = agent.ask(
-        prompt, cwd=str(Path.cwd()), memory_root=memory_root
+        prompt, cwd=cwd or str(Path.cwd()), memory_root=memory_root
     )
     error = looks_like_auth_error(response)
     return {
@@ -255,6 +267,7 @@ _API_KEY_ENV_NAMES = (
     "OPENROUTER_API_KEY",
     "OPENAI_API_KEY",
     "ANTHROPIC_API_KEY",
+    "OPENCODE_API_KEY",
 )
 
 

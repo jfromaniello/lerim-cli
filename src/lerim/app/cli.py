@@ -305,7 +305,10 @@ def _cmd_memory_add(args: argparse.Namespace) -> int:
 
 def _cmd_ask(args: argparse.Namespace) -> int:
     """Forward ask query to the running Lerim server."""
-    data = _api_post("/api/ask", {"question": args.question, "limit": args.limit})
+    data = _api_post(
+        "/api/ask",
+        {"question": args.question, "limit": args.limit, "cwd": str(Path.cwd())},
+    )
     if data is None:
         return _not_running()
     if data.get("error"):

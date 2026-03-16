@@ -1209,6 +1209,7 @@ SELECT COUNT(1) AS total FROM session_docs d WHERE 1=1{where_sql}"""
                 self._error(HTTPStatus.BAD_REQUEST, "Missing 'question'")
                 return
             limit = int(body.get("limit") or 12)
+            cwd = str(body.get("cwd") or "")
             import threading
 
             from logfire.propagate import attach_context, get_context
@@ -1219,7 +1220,7 @@ SELECT COUNT(1) AS total FROM session_docs d WHERE 1=1{where_sql}"""
             def _run_ask() -> None:
                 """Execute ask in background thread."""
                 attach_context(otel_ctx)
-                result_holder.append(api_ask(question, limit=limit))
+                result_holder.append(api_ask(question, limit=limit, cwd=cwd or None))
 
             thread = threading.Thread(target=_run_ask)
             thread.start()
