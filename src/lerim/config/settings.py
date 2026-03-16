@@ -282,6 +282,7 @@ class Config:
     zai_api_key: str | None
     openrouter_api_key: str | None
     minimax_api_key: str | None
+    opencode_api_key: str | None
 
     provider_api_bases: dict[str, str]
     auto_unload: bool
@@ -626,6 +627,8 @@ def load_config() -> Config:
         openrouter_api_key=_to_non_empty_string(os.environ.get("OPENROUTER_API_KEY"))
         or None,
         minimax_api_key=_to_non_empty_string(os.environ.get("MINIMAX_API_KEY")) or None,
+        opencode_api_key=_to_non_empty_string(os.environ.get("OPENCODE_API_KEY"))
+        or None,
         provider_api_bases=_parse_string_table(
             toml_data.get("providers", {})
             if isinstance(toml_data.get("providers"), dict)
@@ -849,6 +852,8 @@ def build_eval_config(
         openrouter_api_key=_to_non_empty_string(os.environ.get("OPENROUTER_API_KEY"))
         or None,
         minimax_api_key=_to_non_empty_string(os.environ.get("MINIMAX_API_KEY")) or None,
+        opencode_api_key=_to_non_empty_string(os.environ.get("OPENCODE_API_KEY"))
+        or None,
         provider_api_bases=_parse_string_table(
             toml_data.get("providers", {})
             if isinstance(toml_data.get("providers"), dict)

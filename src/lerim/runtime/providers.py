@@ -6,9 +6,11 @@ from dataclasses import dataclass
 from typing import Literal
 
 import dspy
+from pydantic_ai.models.anthropic import AnthropicModel
 from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.models.openai import OpenAIChatModel, OpenAIChatModelSettings
 from pydantic_ai.models.openrouter import OpenRouterModel, OpenRouterModelSettings
+from pydantic_ai.providers.anthropic import AnthropicProvider
 from pydantic_ai.providers.litellm import LiteLLMProvider
 from pydantic_ai.providers.openai import OpenAIProvider
 from pydantic_ai.providers.openrouter import OpenRouterProvider
@@ -59,6 +61,8 @@ def _api_key_for_provider(config: Config, provider: str) -> str | None:
         return config.anthropic_api_key
     if provider == "minimax":
         return config.minimax_api_key
+    if provider == "opencode":
+        return config.opencode_api_key
     return None
 
 
@@ -140,6 +144,29 @@ def _build_single_orchestration_model(
             base_url=api_base or _default_api_base(provider_name),
         )
         return OpenAIChatModel(model_name=model, provider=provider_obj)
+    if provider_name == "opencode":
+        # Claude models on OpenCode use Anthropic's /messages endpoint
+        # Other models use OpenAI's /chat/completions endpoint
+        if model.startswith("claude-"):
+            # AnthropicProvider adds /v1/messages to the base URL
+            # So we need base URL to be https://opencode.ai/zen (without /v1)
+            anthropic_base = api_base or _default_api_base("opencode")
+            # Remove /v1 suffix if present since AnthropicProvider adds it
+            if anthropic_base.endswith("/v1"):
+                anthropic_base = anthropic_base[:-3]
+            elif "/v1/" in anthropic_base:
+                anthropic_base = anthropic_base.replace("/v1/", "/")
+            provider_obj = AnthropicProvider(
+                api_key=_api_key_for_provider(config, "opencode"),
+                base_url=anthropic_base,
+            )
+            return AnthropicModel(model_name=model, provider=provider_obj)
+        else:
+            provider_obj = OpenAIProvider(
+                api_key=_api_key_for_provider(config, "opencode"),
+                base_url=api_base or _default_api_base("opencode"),
+            )
+            return OpenAIChatModel(model_name=model, provider=provider_obj)
     raise RuntimeError(f"unsupported_orchestration_provider:{provider_name}")
 
 
@@ -248,6 +275,36 @@ def _build_dspy_lm_for_provider(
             cache=False,
             max_tokens=32000,
         )
+    if provider == "opencode":
+        api_key = _api_key_for_provider(cfg, "opencode")
+        if not api_key:
+            raise RuntimeError(
+                f"missing_api_key:OPENCODE_API_KEY required for {role_label}"
+            )
+        # Claude models on OpenCode use Anthropic's /messages endpoint
+        if model.startswith("claude-"):
+            anthropic_base = api_base or _default_api_base("opencode")
+            if "/chat/completions" in anthropic_base:
+                anthropic_base = anthropic_base.replace(
+                    "/chat/completions", "/messages"
+                )
+            elif not anthropic_base.endswith("/messages"):
+                anthropic_base = anthropic_base.rstrip("/") + "/messages"
+            return dspy.LM(
+                f"anthropic/{model}",
+                api_key=api_key,
+                api_base=anthropic_base,
+                cache=False,
+                max_tokens=32000,
+            )
+        else:
+            return dspy.LM(
+                f"openai/{model}",
+                api_key=api_key,
+                api_base=api_base or _default_api_base("opencode"),
+                cache=False,
+                max_tokens=32000,
+            )
     raise RuntimeError(f"unsupported_dspy_provider:{provider}")
 
 
@@ -313,6 +370,14 @@ def list_provider_models(provider: str) -> list[str]:
             "mlx-community/Qwen3.5-9B-4bit",
             "mlx-community/Qwen3.5-27B-4bit",
             "mlx-community/Qwen3.5-35B-A3B-4bit",
+        ],
+        "opencode": [
+            "gpt-5.3-codex",
+            "claude-sonnet-4-5",
+            "gemini-3-pro",
+            "kimi-k2.5",
+            "minimax-m2.5",
+            "minimax-m2.5-free",
         ],
     }
     return list(options.get(normalized, []))

@@ -113,6 +113,27 @@ def test_build_dspy_lm_mlx(tmp_path):
     assert isinstance(lm, dspy.LM)
 
 
+def test_build_dspy_lm_opencode(tmp_path):
+    """build_dspy_lm with opencode provider constructs correct LM."""
+    import dspy
+    from dataclasses import replace
+    from lerim.config.settings import DSPyRoleConfig
+
+    cfg = make_config(tmp_path)
+    opencode_role = DSPyRoleConfig(
+        provider="opencode",
+        model="gpt-5.3-codex",
+        api_base="",
+        timeout_seconds=120,
+        max_window_tokens=300000,
+        window_overlap_tokens=5000,
+        openrouter_provider_order=(),
+    )
+    cfg = replace(cfg, extract_role=opencode_role, opencode_api_key="test-key")
+    lm = build_dspy_lm("extract", config=cfg)
+    assert isinstance(lm, dspy.LM)
+
+
 def test_api_key_mlx_returns_none(tmp_path):
     """MLX provider does not require an API key."""
     from lerim.runtime.providers import _api_key_for_provider
@@ -177,7 +198,15 @@ def test_missing_api_key_raises(tmp_path):
 
 def test_list_provider_models():
     """list_provider_models returns non-empty list for known providers."""
-    for provider in ("zai", "openrouter", "openai", "ollama", "mlx", "minimax"):
+    for provider in (
+        "zai",
+        "openrouter",
+        "openai",
+        "ollama",
+        "mlx",
+        "minimax",
+        "opencode",
+    ):
         models = list_provider_models(provider)
         assert len(models) > 0, f"No models for {provider}"
     # Unknown provider returns empty
